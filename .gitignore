@@ -8,3 +8,6 @@ data/*.db-*
 .claude/
 .probe.mjs
 .refactor.mjs
+
+.env*
+!.env.example

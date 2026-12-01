@@ -1,0 +1,9 @@
+node_modules
+data
+.env
+.env.*
+!.env.example
+.claude
+client/dist
+.vercel
+*.log
