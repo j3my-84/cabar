@@ -1,5 +1,8 @@
 # 06 — Deploy ke Vercel + GitHub
 
+> **Instalasi saat ini:** produksi di **https://cabar.vercel.app** (proyek Vercel `tdi4/cabar`),
+> kode di **github.com/j3my-84/cabar** (private), cron `/api/cron/reminders` tiap `0 1 * * *` UTC.
+
 ## 1. Arsitektur di Vercel
 
 ```mermaid
