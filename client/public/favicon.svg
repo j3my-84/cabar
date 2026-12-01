@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#1d4234"/>
+  <!-- struk/nota dengan tepi bawah bergerigi -->
+  <path d="M19 13h26v36l-4.33-3-4.34 3-4.33-3-4.33 3-4.34-3L19 49z" fill="#f5f3ee"/>
+  <path d="M25 23h14M25 30h14M25 37h8" stroke="#1d4234" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="45" cy="45" r="8" fill="#e0a526" stroke="#1d4234" stroke-width="3"/>
+</svg>

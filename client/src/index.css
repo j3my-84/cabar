@@ -1,0 +1,66 @@
+@import "tailwindcss";
+
+/*
+ * Identitas visual CaBar: "buku kas".
+ * Latar kertas hangat, tinta cokelat-abu (stone), satu warna utama hijau tua
+ * (warna uang/buku tabungan), aksen kuning-oker untuk pengingat.
+ * Sengaja tanpa gradien & tanpa ungu/indigo.
+ */
+@theme {
+  --font-sans: "IBM Plex Sans", "Segoe UI", ui-sans-serif, system-ui, -apple-system, Roboto, Arial, sans-serif;
+
+  --color-brand-50: #eff6f2;
+  --color-brand-100: #d8e9df;
+  --color-brand-200: #b3d3c2;
+  --color-brand-300: #84b69e;
+  --color-brand-400: #589679;
+  --color-brand-500: #3b7b5f;
+  --color-brand-600: #2c654d;
+  --color-brand-700: #24523f;
+  --color-brand-800: #1d4234;
+  --color-brand-900: #17352a;
+  --color-brand-950: #0c1e18;
+
+  --color-paper: #f5f3ee;
+  --color-night: #12110f;
+}
+
+/* Token warna grafik (palet arus kas tervalidasi untuk buta warna, lihat docs/03-desain.md §6) */
+:root {
+  color-scheme: light;
+  --chart-income: #2a78d6;
+  --chart-expense: #eb6834;
+  --chart-bar: #2c654d;
+  --chart-grid: #e7e5e4;
+  --chart-axis: #78716c;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --chart-income: #3987e5;
+    --chart-expense: #d95926;
+    --chart-bar: #589679;
+    --chart-grid: #292524;
+    --chart-axis: #a8a29e;
+  }
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+body {
+  @apply bg-paper text-stone-900 antialiased dark:bg-night dark:text-stone-100;
+  font-feature-settings: "ss02"; /* IBM Plex: "a" satu tingkat, lebih ramah */
+}
+h1,
+h2,
+h3 {
+  letter-spacing: -0.01em;
+}
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+/* Recharts: hilangkan outline fokus kotak saat diklik */
+.recharts-wrapper *:focus {
+  outline: none;
+}

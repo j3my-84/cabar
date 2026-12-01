@@ -1,0 +1,6 @@
+{
+  "files": [],
+  "references": [],
+  "compilerOptions": { "noEmit": true },
+  "//": "Konfigurasi sebenarnya: tsconfig.server.json (server + shared) dan tsconfig.client.json (client + shared). Jalankan: npm run typecheck"
+}

@@ -1,0 +1,10 @@
+node_modules/
+client/dist/
+data/*.db
+data/*.db-*
+.env
+*.log
+.vercel
+.claude/
+.probe.mjs
+.refactor.mjs
