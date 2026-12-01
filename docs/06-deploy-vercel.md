@@ -104,7 +104,16 @@ atau deploy manual: `vercel --prod`.
 | Cron terdaftar | Vercel → proyek → **Settings → Cron Jobs** | `/api/cron/reminders` · `0 1 * * *` |
 | Telegram | Ikuti [05-telegram.md](05-telegram.md) | Pesan uji masuk |
 
-## 5. Operasional
+## 5. Pemecahan Masalah
+
+| Gejala | Penyebab | Solusi |
+|---|---|---|
+| Semua perintah `vercel` gagal dengan `TypeError: fetch failed`, padahal browser normal | Antivirus/jaringan memeriksa HTTPS dengan sertifikatnya sendiri. Windows mempercayainya, tetapi Node.js tidak (`UNABLE_TO_VERIFY_LEAF_SIGNATURE`) | Untuk sesi terminal ini: `$env:NODE_USE_SYSTEM_CA = '1'`. Agar permanen: `setx NODE_USE_SYSTEM_CA 1`, lalu buka terminal baru. **Jangan** memakai `NODE_TLS_REJECT_UNAUTHORIZED=0` |
+| `vercel git connect`: *Failed to connect … make sure you have access* | Vercel GitHub App belum diberi akses ke repo private | Vercel → proyek → **Settings → Git → Connect Git Repository → GitHub**, izinkan repo `cabar` |
+| `/api/health` → *TURSO_DATABASE_URL belum diatur* | Deploy dibuat sebelum database dihubungkan | Deploy ulang (`vercel deploy --prod` atau Redeploy di dashboard) |
+| Halaman menampilkan *Login belum diatur* | `AUTH_USER` / `AUTH_PASSWORD` kosong | Isi keduanya, lalu deploy ulang |
+
+## 6. Operasional
 
 - **Log:** Vercel → proyek → **Logs** (filter `/api`). Pesan scheduler diawali `[reminder]`.
 - **Menjalankan pengingat manual:** Pengaturan → **Cek pengingat sekarang**, atau tombol *Run* di
