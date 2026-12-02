@@ -114,12 +114,29 @@ export interface NotificationList {
   unreadCount: number;
 }
 
+/** Asal kurs yang sedang dipakai (null = kurs bawaan atau diisi manual). */
+export interface ExchangeRatesInfo {
+  /** Nama sumber, mis. "Kurs referensi ECB (via Frankfurter)". */
+  source: string;
+  sourceUrl: string;
+  /** Tanggal kurs menurut sumber (YYYY-MM-DD). */
+  date: string;
+  /** Waktu kurs diambil (ISO). */
+  fetchedAt: string;
+  /** Mata uang dasar saat kurs diambil; bila berbeda dengan sekarang, kurs diambil ulang. */
+  base: string;
+}
+
 export interface Settings {
   baseCurrency: string;
   timezone: string;
   reminderHour: number;
   defaultRemindDays: number[];
+  /** 1 unit mata uang asing = n unit mata uang dasar. */
   exchangeRates: Record<string, number>;
+  /** true = kurs diperbarui otomatis tiap hari dari sumber publik. */
+  exchangeRatesAuto: boolean;
+  exchangeRatesInfo: ExchangeRatesInfo | null;
 }
 
 export interface DashboardData {

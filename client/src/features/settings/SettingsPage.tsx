@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { BellRing, Download, FileSpreadsheet, LogOut, Pencil, Play, Plus, Send, Trash2, Upload } from 'lucide-react';
+import { BellRing, Download, FileSpreadsheet, LogOut, Pencil, Play, Plus, RefreshCw, Send, Trash2, Upload } from 'lucide-react';
 import { Modal, ModalBody, ModalFooter } from '../../components/Modal.tsx';
 import {
   Badge,
@@ -23,7 +23,8 @@ import { useToast } from '../../lib/toast.tsx';
 import { useNotificationPermission } from '../../lib/useBrowserNotifications.ts';
 import { TelegramSetup } from './TelegramSetup.tsx';
 import { logout } from '../../components/AuthGate.tsx';
-import { CURRENCIES } from '../../../../shared/money.ts';
+import { CURRENCIES, parseRateInput } from '../../../../shared/money.ts';
+import { formatDate } from '../../../../shared/format.ts';
 import type { CategoryInput, SettingsInput } from '../../../../shared/schemas.ts';
 import type { Category, CategoryType, ReminderRunResult, Settings } from '../../../../shared/types.ts';
 
@@ -65,7 +66,11 @@ export function SettingsPage() {
         <div className="lg:col-span-2">
           <TelegramSetup />
         </div>
-        <ExchangeRates settings={settings} />
+        {/* key: isi ulang kolom saat kurs/mata uang dasar berubah dari server */}
+        <ExchangeRates
+          key={`${settings.baseCurrency}|${settings.exchangeRatesAuto}|${JSON.stringify(settings.exchangeRates)}`}
+          settings={settings}
+        />
         <BackupSettings />
         <div className="lg:col-span-2">
           <CategorySettings />
@@ -156,34 +161,85 @@ function GeneralSettings({ settings }: { settings: Settings }) {
   );
 }
 
+const formatRate = (n: number | undefined) => (n ? n.toLocaleString('id-ID', { maximumFractionDigits: 10 }) : '');
+
+function RatesStatus({ settings }: { settings: Settings }) {
+  const info = settings.exchangeRatesInfo;
+  const auto = settings.exchangeRatesAuto;
+  if (!info) {
+    return auto ? (
+      <>Kurs terbaru belum berhasil diambil; sementara memakai kurs bawaan (ECB, 1 Des 2026).</>
+    ) : (
+      <>Kurs diisi manual dan tidak diperbarui otomatis.</>
+    );
+  }
+  return (
+    <>
+      Kurs tengah per {formatDate(info.date, 'long')} dari{' '}
+      <a href={info.sourceUrl} target="_blank" rel="noreferrer" className="underline decoration-dotted underline-offset-2 hover:text-stone-700 dark:hover:text-stone-200">
+        {info.source}
+      </a>
+      , diambil {new Date(info.fetchedAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}.{' '}
+      {auto ? 'Diperbarui otomatis tiap hari.' : 'Mode manual: tidak diperbarui otomatis.'}
+    </>
+  );
+}
+
 function ExchangeRates({ settings }: { settings: Settings }) {
   const others = CURRENCIES.filter((c) => c !== settings.baseCurrency);
+  const auto = settings.exchangeRatesAuto;
   const [rates, setRates] = useState<Record<string, string>>(() =>
-    Object.fromEntries(others.map((c) => [c, settings.exchangeRates[c] ? String(settings.exchangeRates[c]) : ''])),
+    Object.fromEntries(others.map((c) => [c, formatRate(settings.exchangeRates[c])])),
   );
+  const toast = useToast();
   const save = useSaveSettings('Kurs disimpan');
+  const setMode = useSaveSettings();
+  const refresh = useApiMutation(() => api.post<Settings>('/settings/exchange-rates/refresh'), {
+    success: (s) => `Kurs diperbarui (${s.exchangeRatesInfo ? formatDate(s.exchangeRatesInfo.date, 'long') : 'terbaru'})`,
+  });
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     const parsed: Record<string, number> = {};
     for (const [c, v] of Object.entries(rates)) {
-      const n = Number(v.replace(/\./g, '').replace(',', '.'));
-      if (v.trim() && Number.isFinite(n) && n > 0) parsed[c] = n;
+      if (!v.trim()) continue;
+      const n = parseRateInput(v);
+      if (n === null) {
+        toast.error(`Kurs ${c} tidak valid`);
+        return;
+      }
+      parsed[c] = n;
     }
-    save.mutate({ exchangeRates: parsed });
+    save.mutate({ exchangeRates: parsed, exchangeRatesAuto: false });
   };
 
   return (
     <Card>
-      <CardHeader title="Kurs mata uang" description={`Untuk langganan berbayar mata uang asing. 1 unit = … ${settings.baseCurrency}`} />
+      <CardHeader
+        title="Kurs mata uang"
+        description={`Untuk langganan berbayar mata uang asing. 1 unit = … ${settings.baseCurrency}`}
+        actions={
+          <Segmented
+            size="sm"
+            value={auto ? 'auto' : 'manual'}
+            onChange={(v) => setMode.mutate({ exchangeRatesAuto: v === 'auto' })}
+            options={[
+              { value: 'auto', label: 'Otomatis' },
+              { value: 'manual', label: 'Manual' },
+            ]}
+          />
+        }
+      />
       <form onSubmit={onSubmit} className="p-5">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-3">
           {others.map((c) => (
             <Field key={c} label={`1 ${c}`} htmlFor={`rate-${c}`}>
               <Input
                 id={`rate-${c}`}
                 inputMode="decimal"
                 value={rates[c] ?? ''}
+                readOnly={auto}
+                className={auto ? 'bg-stone-50 text-stone-600 dark:bg-stone-900 dark:text-stone-300' : undefined}
                 onChange={(e) => setRates((r) => ({ ...r, [c]: e.target.value }))}
                 placeholder="0"
               />
@@ -191,12 +247,17 @@ function ExchangeRates({ settings }: { settings: Settings }) {
           ))}
         </div>
         <p className="mt-3 text-xs text-stone-500 dark:text-stone-400">
-          Kurs diisi manual. Saat menandai lunas, Anda tetap bisa memasukkan nominal yang benar-benar terpotong.
+          <RatesStatus settings={settings} /> Saat menandai lunas, Anda tetap bisa memasukkan nominal yang benar-benar terpotong.
         </p>
-        <div className="mt-4 flex justify-end">
-          <Button type="submit" loading={save.isPending}>
-            Simpan kurs
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={() => refresh.mutate(undefined)} loading={refresh.isPending}>
+            <RefreshCw className="size-4" /> {auto ? 'Perbarui sekarang' : 'Ambil kurs terbaru'}
           </Button>
+          {!auto && (
+            <Button type="submit" loading={save.isPending}>
+              Simpan kurs
+            </Button>
+          )}
         </div>
       </form>
     </Card>

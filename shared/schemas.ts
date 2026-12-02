@@ -98,6 +98,7 @@ export const settingsInput = z
       .max(6)
       .transform((days) => [...new Set(days)].sort((a, b) => b - a)),
     exchangeRates: z.record(z.string().length(3), z.number().positive()),
+    exchangeRatesAuto: z.boolean(),
   })
   .partial();
 

@@ -15,6 +15,7 @@ import type { AppConfig } from '../src/config.ts';
 import { createReminderRunner, runReminderCycle } from '../src/reminders/scheduler.ts';
 import type { Channel, OutgoingMessage } from '../src/reminders/channels.ts';
 import { setTelegramFetch } from '../src/services/telegram.ts';
+import { setRatesFetch } from '../src/services/exchange-rates.ts';
 import { addDays, todayInTimeZone } from '../../shared/dates.ts';
 
 interface Harness {
@@ -75,6 +76,28 @@ async function setup(overrides: Partial<AppConfig> = {}): Promise<Harness> {
 }
 
 const rp = (n: number) => n * 100;
+
+// ── Penyedia kurs tiruan: test tidak pernah memanggil jaringan sungguhan ──
+const rates = { mode: 'ok' as 'ok' | 'ecb-down' | 'all-down', calls: 0 };
+const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+setRatesFetch(async (input) => {
+  rates.calls++;
+  const url = String(input);
+  if (url.includes('frankfurter')) {
+    if (rates.mode !== 'ok') return new Response('down', { status: 503 });
+    // Kurs ECB 1 Des 2026 (basis EUR).
+    return json({ amount: 1, base: 'EUR', date: '2026-12-01', rates: { AUD: 1.6403, GBP: 0.83543, IDR: 20026.07, JPY: 174.37, MYR: 4.5079, SGD: 1.4085, USD: 1.0907 } });
+  }
+  if (url.includes('er-api')) {
+    if (rates.mode === 'all-down') throw new TypeError('fetch failed');
+    return json({
+      result: 'success',
+      time_last_update_unix: Date.UTC(2026, 11, 2) / 1000,
+      rates: { USD: 1, IDR: 18_000, EUR: 0.9, SGD: 1.25, MYR: 4, JPY: 150, GBP: 0.75, AUD: 1.5 },
+    });
+  }
+  throw new Error(`URL tak terduga: ${url}`);
+});
 
 describe('dompet & transaksi', () => {
   let h: Harness;
@@ -197,8 +220,8 @@ describe('langganan & tandai lunas', () => {
       ...base, name: 'ChatGPT Plus', amount: 2_000, currency: 'USD',
       startDate: '2026-12-10', nextDueDate: '2026-12-10',
     });
-    assert.equal(res.body.baseAmount, rp(330_000)); // $20 × 16.500
-    assert.equal(res.body.monthlyCost, rp(330_000));
+    assert.equal(res.body.baseAmount, rp(367_215)); // $20 × 18.360,75 (kurs bawaan)
+    assert.equal(res.body.monthlyCost, rp(367_215));
 
     await h.call('PUT', '/settings', { exchangeRates: { USD: 17_000 } });
     const after = await h.call('GET', `/subscriptions/${res.body.id}`);
@@ -394,6 +417,91 @@ describe('dashboard, pengaturan, backup', () => {
   test('endpoint tidak dikenal → 404 JSON', async () => {
     const res = await h.call('GET', '/tidak-ada');
     assert.equal(res.status, 404);
+  });
+});
+
+describe('kurs otomatis', () => {
+  let h: Harness;
+  before(async () => {
+    rates.mode = 'ok';
+    h = await setup();
+  });
+  after(() => h.close());
+
+  test('default: mode otomatis, belum pernah diambil', async () => {
+    const s = (await h.call('GET', '/settings')).body;
+    assert.equal(s.exchangeRatesAuto, true);
+    assert.equal(s.exchangeRatesInfo, null);
+    assert.equal(s.exchangeRates.USD, 18_360.75);
+  });
+
+  test('perbarui sekarang: kurs silang dari ECB terhadap IDR', async () => {
+    const res = await h.call('POST', '/settings/exchange-rates/refresh');
+    assert.equal(res.status, 200);
+    assert.match(res.body.exchangeRatesInfo.source, /ECB/);
+    assert.equal(res.body.exchangeRatesInfo.date, '2026-12-01');
+    assert.equal(res.body.exchangeRatesInfo.base, 'IDR');
+    assert.equal(res.body.exchangeRates.USD, 18_360.75);
+    assert.equal(res.body.exchangeRates.EUR, 20_026.07);
+    assert.equal(res.body.exchangeRates.JPY, 114.85);
+    assert.equal(res.body.exchangeRates.IDR, undefined);
+  });
+
+  test('ECB gagal → cadangan ExchangeRate-API', async () => {
+    rates.mode = 'ecb-down';
+    const res = await h.call('POST', '/settings/exchange-rates/refresh');
+    rates.mode = 'ok';
+    assert.equal(res.status, 200);
+    assert.equal(res.body.exchangeRatesInfo.source, 'ExchangeRate-API');
+    assert.equal(res.body.exchangeRatesInfo.date, '2026-12-02');
+    assert.equal(res.body.exchangeRates.USD, 18_000);
+    assert.equal(res.body.exchangeRates.JPY, 120);
+  });
+
+  test('semua sumber gagal → 502 dan kurs lama tetap', async () => {
+    rates.mode = 'all-down';
+    const res = await h.call('POST', '/settings/exchange-rates/refresh');
+    rates.mode = 'ok';
+    assert.equal(res.status, 502);
+    assert.match(res.body.error, /Gagal mengambil kurs/);
+    assert.equal((await h.call('GET', '/settings')).body.exchangeRates.USD, 18_000);
+  });
+
+  test('siklus pengingat hanya mengambil kurs bila sudah usang', async () => {
+    const before = rates.calls;
+    await h.call('POST', '/reminders/run');
+    assert.equal(rates.calls, before, 'kurs masih segar → tidak diambil ulang');
+
+    const old = new Date(Date.now() - 13 * 3_600_000).toISOString();
+    const info = { ...(await h.call('GET', '/settings')).body.exchangeRatesInfo, fetchedAt: old };
+    await h.db.execute(`UPDATE settings SET value = ? WHERE key = 'exchangeRatesInfo'`, [JSON.stringify(info)]);
+    await h.call('POST', '/reminders/run');
+    assert.equal(rates.calls, before + 1);
+    assert.equal((await h.call('GET', '/settings')).body.exchangeRates.USD, 18_360.75);
+  });
+
+  test('isi manual mematikan mode otomatis; menyalakan lagi langsung mengambil kurs', async () => {
+    const manual = await h.call('PUT', '/settings', { exchangeRates: { USD: 17_000 } });
+    assert.equal(manual.body.exchangeRatesAuto, false);
+    assert.equal(manual.body.exchangeRatesInfo, null);
+
+    const before = rates.calls;
+    await h.call('POST', '/reminders/run');
+    assert.equal(rates.calls, before, 'mode manual → tidak menimpa kurs');
+    assert.equal((await h.call('GET', '/settings')).body.exchangeRates.USD, 17_000);
+
+    const auto = await h.call('PUT', '/settings', { exchangeRatesAuto: true });
+    assert.equal(auto.body.exchangeRatesAuto, true);
+    assert.equal(auto.body.exchangeRates.USD, 18_360.75);
+    assert.match(auto.body.exchangeRatesInfo.source, /ECB/);
+  });
+
+  test('ganti mata uang dasar → kurs diambil ulang relatif ke mata uang baru', async () => {
+    const res = await h.call('PUT', '/settings', { baseCurrency: 'USD' });
+    assert.equal(res.body.exchangeRatesInfo.base, 'USD');
+    assert.equal(res.body.exchangeRates.USD, undefined);
+    assert.equal(res.body.exchangeRates.IDR, 0.000054464); // 1 IDR = 1/18.360,75 USD (6 angka penting)
+    assert.equal(res.body.exchangeRates.EUR, 1.09);
   });
 });
 

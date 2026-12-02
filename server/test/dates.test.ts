@@ -11,7 +11,7 @@ import {
   suggestNextDueDate,
   todayInTimeZone,
 } from '../../shared/dates.ts';
-import { monthlyEquivalent, parseMoneyInput, convertToBase } from '../../shared/money.ts';
+import { monthlyEquivalent, parseMoneyInput, parseRateInput, roundRate, convertToBase } from '../../shared/money.ts';
 
 test('isIsoDate menolak tanggal yang tidak ada', () => {
   assert.equal(isIsoDate('2026-02-28'), true);
@@ -101,4 +101,19 @@ test('normalisasi biaya bulanan & konversi kurs', () => {
   assert.equal(monthlyEquivalent(300_000, 'month', 3), 100_000);
   assert.equal(convertToBase(2_000, 'USD', 'IDR', { USD: 16_500 }), 33_000_000); // $20 → Rp 330.000
   assert.equal(convertToBase(500, 'IDR', 'IDR', {}), 500);
+  assert.equal(convertToBase(2_000, 'USD', 'IDR', { USD: 18_360.75 }), 36_721_500); // $20 → Rp 367.215
+});
+
+test('parser & pembulatan kurs', () => {
+  assert.equal(parseRateInput('18.360,75'), 18_360.75);
+  assert.equal(parseRateInput('18360.75'), 18_360.75);
+  assert.equal(parseRateInput('18.360'), 18_360);
+  assert.equal(parseRateInput('114,85'), 114.85);
+  assert.equal(parseRateInput('0,0000545'), 0.0000545);
+  assert.equal(parseRateInput('0.0000545'), 0.0000545);
+  assert.equal(parseRateInput('1.234.567'), 1_234_567);
+  assert.equal(parseRateInput(''), null);
+  assert.equal(parseRateInput('0'), null);
+  assert.equal(roundRate(18_360.7531), 18_360.75);
+  assert.equal(roundRate(1 / 18_360.75), 0.000054464);
 });

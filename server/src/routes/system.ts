@@ -6,6 +6,7 @@ import type { DB } from '../db/database.ts';
 import type { AppConfig } from '../config.ts';
 import { HttpError, optionalInt, optionalString, parseId, validate } from '../http.ts';
 import { getSettings, makeCtx, updateSettings } from '../services/settings.ts';
+import { refreshExchangeRates, refreshExchangeRatesIfStale } from '../services/exchange-rates.ts';
 import { getDashboard } from '../services/dashboard.ts';
 import { listNotifications, markAllRead, markRead } from '../services/notifications.ts';
 import { exportBackup, importBackup } from '../services/backup.ts';
@@ -114,7 +115,17 @@ export function systemRoutes(db: DB, runner: ReminderRunner, config: AppConfig):
     res.json(await getSettings(db));
   });
   r.put('/settings', async (req, res) => {
-    res.json(await updateSettings(db, validate(settingsInput, req.body)));
+    await updateSettings(db, validate(settingsInput, req.body));
+    // Mode otomatis baru dinyalakan atau mata uang dasar berganti → ambil kurs yang sesuai sekarang.
+    await refreshExchangeRatesIfStale(db, new Date(), (msg) => console.log(`[kurs] ${msg}`));
+    res.json(await getSettings(db));
+  });
+  r.post('/settings/exchange-rates/refresh', async (_req, res) => {
+    try {
+      res.json(await refreshExchangeRates(db));
+    } catch (err) {
+      throw new HttpError(502, `Gagal mengambil kurs terbaru. ${(err as Error).message}`);
+    }
   });
 
   // ── Backup ───────────────────────────────────────────

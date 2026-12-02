@@ -169,7 +169,17 @@ else                  → "active"
 
 `biaya_bulanan = amount × faktor(unit) / interval_count`, dengan faktor `day = 30.44`,
 `week = 4.348`, `month = 1`, `year = 1/12`. Hasilnya lalu dikonversi ke mata uang dasar memakai
-kurs manual di pengaturan (`1 USD = 16.500 IDR`).
+kurs di pengaturan (`1 USD = 18.360,75 IDR`, kurs ECB 1 Des 2026).
+
+### 3.4 Kurs Otomatis
+
+Mode default **otomatis**: kurs diambil dari kurs referensi harian ECB lewat
+[Frankfurter](https://frankfurter.dev) (basis EUR, lalu dihitung kurs silang ke mata uang dasar),
+dengan cadangan [ExchangeRate-API](https://www.exchangerate-api.com) bila Frankfurter gagal. Keduanya
+gratis tanpa API key. Kurs diambil ulang bila sudah lebih dari 12 jam atau mata uang dasar berganti,
+setiap kali siklus pengingat berjalan (scheduler 15 menit / Vercel Cron harian + saat aplikasi dibuka).
+Bila semua sumber gagal, kurs terakhir tetap dipakai. Mengisi kurs sendiri otomatis beralih ke mode
+**manual** (tidak ditimpa).
 
 ## 4. Mesin Pengingat
 
@@ -250,7 +260,8 @@ Semua endpoint ada di bawah `/api`, memakai JSON. Nominal dalam **sen** (integer
 | GET | `/reminders/status` | Kanal aktif, waktu jalan terakhir |
 | POST | `/reminders/run` | Jalankan pengecekan sekarang (abaikan jam pengingat) |
 | POST | `/reminders/test` | Kirim pesan uji ke semua kanal |
-| GET / PUT | `/settings` | Pengaturan |
+| GET / PUT | `/settings` | Pengaturan (termasuk `exchangeRatesAuto`; menyimpan `exchangeRates` = mode manual) |
+| POST | `/settings/exchange-rates/refresh` | Ambil kurs terbaru sekarang; 502 bila semua sumber gagal |
 | GET | `/backup/export` | Backup JSON lengkap |
 | POST | `/backup/import` | Restore (menimpa semua data, dalam satu transaksi DB) |
 

@@ -7,7 +7,7 @@
 **Asumsi:**
 - Satu pengguna per instalasi, dijalankan di komputer pribadi atau server rumahan.
 - Akses lewat browser (desktop dan HP di jaringan yang sama).
-- Kurs mata uang asing diisi manual (tanpa API kurs berbayar).
+- Kurs mata uang asing diambil otomatis tiap hari dari API publik gratis tanpa API key (ECB via Frankfurter, cadangan ExchangeRate-API); bisa diganti ke mode manual.
 
 ## 2. Keputusan Teknis Utama
 
@@ -35,6 +35,7 @@
 | **F5 UI lengkap** | Halaman transaksi, langganan (daftar + kalender), dompet, pengaturan, pusat notifikasi | `client/src/**` | Responsif di 375 px; semua alur bisa dikerjakan tanpa API manual | ✅ |
 | **F6 Pengaturan & backup** | Kurs, zona waktu, jam pengingat, backup/restore JSON, export CSV | API `/settings`, `/backup/*` | Restore dari hasil export menghasilkan data identik | ✅ |
 | **F7 QA & dokumentasi** | Unit test (tanggal, engine), integration test API, dokumen | `server/test/*`, `docs/*` | `npm test` dan `npm run typecheck` lolos | ✅ |
+| **F8 Kurs otomatis** | Kurs harian dari ECB (Frankfurter) + cadangan ExchangeRate-API, mode otomatis/manual, tombol "Perbarui sekarang" | `services/exchange-rates.ts`, `POST /settings/exchange-rates/refresh` | Kurs silang benar untuk mata uang dasar apa pun; sumber gagal → kurs lama tetap dipakai | ✅ |
 
 ## 4. Roadmap Setelah MVP
 
@@ -44,7 +45,6 @@
 | v1.1 | **PWA + Web Push** (service worker, VAPID) | Notifikasi muncul walau tab ditutup |
 | v1.2 | **Login multi-pengguna** (sesi + hash argon2) dan dompet bersama keluarga | Kolom `user_id` di semua tabel |
 | v1.2 | **Import mutasi bank** (CSV BCA/Mandiri/BRI) dengan pemetaan kolom | Deteksi duplikat dengan hash baris |
-| v1.3 | **Kurs otomatis** dari API publik, harian | Fallback ke kurs manual |
 | v1.3 | **Kanal WhatsApp** (WA Business API atau gateway) | Implementasi `Channel` baru |
 | v1.4 | Lampiran foto struk, OCR | Penyimpanan file lokal |
 | v2.0 | Aplikasi mobile (React Native / Capacitor) | Pakai ulang API yang sama |
@@ -59,7 +59,7 @@
 | Tanggal akhir bulan (29/30/31) | Jatuh tempo bergeser permanen | `anchor_day` menyimpan tanggal asli |
 | Data hilang (disk rusak) | Fatal | Backup JSON satu klik; file SQLite tunggal mudah disalin |
 | Diakses orang lain di jaringan | Kebocoran data | Default bind `127.0.0.1`; Basic Auth opsional bila dibuka ke LAN |
-| Kurs manual usang | Estimasi biaya kurang tepat | Nominal aktual tetap bisa diubah saat "Tandai Lunas" |
+| Kurs usang / API kurs mati | Estimasi biaya kurang tepat | Kurs otomatis diperbarui tiap ≤ 12 jam dengan dua sumber; bila semua gagal, kurs terakhir tetap dipakai. Nominal aktual tetap bisa diubah saat "Tandai Lunas" |
 
 ## 6. Definition of Done
 

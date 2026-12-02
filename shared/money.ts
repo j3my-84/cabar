@@ -7,17 +7,39 @@ import type { IntervalUnit } from './dates.ts';
 export const CURRENCIES = ['IDR', 'USD', 'EUR', 'SGD', 'MYR', 'JPY', 'GBP', 'AUD'] as const;
 export type Currency = (typeof CURRENCIES)[number];
 
-/** Kurs bawaan (perkiraan, bisa diubah di Pengaturan): 1 unit mata uang = n unit IDR. */
+/**
+ * Kurs bawaan: 1 unit mata uang = n unit IDR. Diambil dari kurs referensi ECB per 1 Des 2026
+ * (dicek silang dengan ExchangeRate-API & currency-api, selisih < 0,3%). Hanya dipakai sebelum
+ * kurs otomatis pertama kali berhasil diambil, atau bila semua sumber kurs tidak bisa dihubungi.
+ */
 export const DEFAULT_RATES_TO_IDR: Record<Currency, number> = {
   IDR: 1,
-  USD: 16_500,
-  EUR: 18_000,
-  SGD: 12_500,
-  MYR: 3_700,
-  JPY: 110,
-  GBP: 21_000,
-  AUD: 10_800,
+  USD: 18_360.75,
+  EUR: 20_026.07,
+  SGD: 14_218.01,
+  MYR: 4_442.44,
+  JPY: 114.85,
+  GBP: 23_970.97,
+  AUD: 12_208.78,
 };
+
+/** Bulatkan kurs: 2 desimal untuk nilai ≥ 1, 6 angka penting untuk nilai kecil (mis. 1 IDR = 0,0000544 USD). */
+export function roundRate(rate: number): number {
+  return rate >= 1 ? Math.round(rate * 100) / 100 : Number(rate.toPrecision(6));
+}
+
+/**
+ * Parse input kurs. Format Indonesia ("18.360,75", "0,0000545") atau titik desimal ("18360.75").
+ * Titik dianggap pemisah ribuan hanya bila tiap kelompok tepat 3 digit ("18.360").
+ */
+export function parseRateInput(raw: string): number | null {
+  let s = raw.trim().replace(/[^\d.,]/g, '');
+  if (!s) return null;
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  const value = Number(s);
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
 
 export function toCents(amount: number): number {
   return Math.round(amount * 100);

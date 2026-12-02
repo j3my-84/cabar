@@ -10,6 +10,7 @@
 import type { DB } from '../db/database.ts';
 import type { AppConfig } from '../config.ts';
 import { getInternal, makeCtx, setInternal } from '../services/settings.ts';
+import { refreshExchangeRatesIfStale } from '../services/exchange-rates.ts';
 import { getSubscription, listSubscriptions, paySubscription } from '../services/subscriptions.ts';
 import {
   claimDelivery,
@@ -150,6 +151,8 @@ export function createReminderRunner(db: DB, config: AppConfig): ReminderRunner 
     // Cegah dua siklus berjalan bersamaan di proses yang sama.
     if (running) return running;
     running = (async () => {
+      // Kurs dulu (paling sering sekali per 12 jam), agar nominal di pengingat memakai kurs terbaru.
+      await refreshExchangeRatesIfStale(db, new Date(), (msg) => console.log(`[kurs] ${msg}`));
       const result = await runReminderCycle(db, { channels: await resolveChannels(db, config), force, log });
       await setInternal(db, 'reminderLastRun', { at: new Date().toISOString(), result } satisfies LastRun);
       if (result.created || result.autoRecorded || result.delivered) {

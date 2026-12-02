@@ -113,7 +113,8 @@ CaBar/
 │   │   ├── http.ts           HttpError, handler error, Basic Auth
 │   │   ├── db/               database.ts (helper + transaksi), migrations.ts, seed.ts
 │   │   ├── services/         Logika bisnis + SQL: accounts, categories, transactions,
-│   │   │                     subscriptions, notifications, dashboard, settings, backup
+│   │   │                     subscriptions, notifications, dashboard, settings, backup,
+│   │   │                     exchange-rates (kurs otomatis ECB + cadangan)
 │   │   ├── reminders/        engine.ts (murni), scheduler.ts (outbox), channels.ts
 │   │   ├── routes/           finance.ts, subscriptions.ts, system.ts
 │   │   └── seed-demo.ts      Data contoh
