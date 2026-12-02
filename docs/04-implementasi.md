@@ -102,6 +102,7 @@ CaBar/
 ├── shared/                   Dipakai server DAN client
 │   ├── dates.ts              Aritmetika tanggal kalender, anchor day, zona waktu
 │   ├── money.ts              Sen, kurs, normalisasi bulanan, parser input nominal
+│   ├── rates.ts              Katalog referensi kurs (BI, BCA, Mandiri, Kemenkeu, ECB, …) & jenis kurs
 │   ├── format.ts             Format Rupiah/tanggal Indonesia, "3 hari lagi"
 │   ├── schemas.ts            Skema validasi Zod untuk semua input
 │   └── types.ts              Tipe DTO API
@@ -114,7 +115,8 @@ CaBar/
 │   │   ├── db/               database.ts (helper + transaksi), migrations.ts, seed.ts
 │   │   ├── services/         Logika bisnis + SQL: accounts, categories, transactions,
 │   │   │                     subscriptions, notifications, dashboard, settings, backup,
-│   │   │                     exchange-rates (kurs otomatis ECB + cadangan)
+│   │   │                     exchange-rates (kurs otomatis + cadangan), rate-sources
+│   │   │                     (pembaca BI, BCA, Mandiri, Kemenkeu, ECB, ExchangeRate-API)
 │   │   ├── reminders/        engine.ts (murni), scheduler.ts (outbox), channels.ts
 │   │   ├── routes/           finance.ts, subscriptions.ts, system.ts
 │   │   └── seed-demo.ts      Data contoh

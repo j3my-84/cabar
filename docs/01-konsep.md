@@ -61,7 +61,7 @@ auto-renew. Kalau expired, situs klien mati. Butuh pengingat berlapis (H-30, H-1
 | **Pengingat** | Pengingat H-n yang bisa diatur per item (mis. H-7, H-3, H-1), hari-H, dan lewat jatuh tempo. Catat otomatis untuk auto-debit |
 | **Notifikasi** | Pusat notifikasi di aplikasi, notifikasi browser, Telegram (opsional), email (opsional) |
 | **Dashboard** | Total saldo, pemasukan dan pengeluaran bulan ini, biaya langganan per bulan, daftar yang segera jatuh tempo, grafik arus kas 6 bulan, pengeluaran per kategori |
-| **Pengaturan** | Mata uang dasar, zona waktu, jam kirim pengingat, kurs otomatis harian (bisa diganti manual), default pengingat, kategori, backup/restore JSON |
+| **Pengaturan** | Mata uang dasar, zona waktu, jam kirim pengingat, kurs otomatis harian dengan pilihan referensi (BI, BCA, Mandiri, Kurs Pajak Kemenkeu, ECB, pasar global; jual/tengah/beli) atau manual, default pengingat, kategori, backup/restore JSON |
 
 ## 5. Konsep Kunci (Glosarium)
 

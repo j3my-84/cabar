@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { isIsoDate, isValidTimeZone } from './dates.ts';
 import { CURRENCIES } from './money.ts';
+import { RATE_SIDES, RATE_SOURCE_IDS } from './rates.ts';
 
 const isoDate = z.string().refine(isIsoDate, { message: 'Tanggal harus berformat YYYY-MM-DD' });
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, { message: 'Warna harus format hex, mis. #6366f1' });
@@ -99,6 +100,8 @@ export const settingsInput = z
       .transform((days) => [...new Set(days)].sort((a, b) => b - a)),
     exchangeRates: z.record(z.string().length(3), z.number().positive()),
     exchangeRatesAuto: z.boolean(),
+    exchangeRateSource: z.enum(RATE_SOURCE_IDS, { message: 'Sumber kurs tidak dikenal' }),
+    exchangeRateSide: z.enum(RATE_SIDES, { message: 'Jenis kurs harus jual, tengah, atau beli' }),
   })
   .partial();
 

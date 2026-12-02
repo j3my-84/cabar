@@ -173,13 +173,29 @@ kurs di pengaturan (`1 USD = 18.360,75 IDR`, kurs ECB 1 Des 2026).
 
 ### 3.4 Kurs Otomatis
 
-Mode default **otomatis**: kurs diambil dari kurs referensi harian ECB lewat
-[Frankfurter](https://frankfurter.dev) (basis EUR, lalu dihitung kurs silang ke mata uang dasar),
-dengan cadangan [ExchangeRate-API](https://www.exchangerate-api.com) bila Frankfurter gagal. Keduanya
-gratis tanpa API key. Kurs diambil ulang bila sudah lebih dari 12 jam atau mata uang dasar berganti,
-setiap kali siklus pengingat berjalan (scheduler 15 menit / Vercel Cron harian + saat aplikasi dibuka).
-Bila semua sumber gagal, kurs terakhir tetap dipakai. Mengisi kurs sendiri otomatis beralih ke mode
-**manual** (tidak ditimpa).
+Mode default **otomatis** dengan referensi pilihan pengguna (default ECB):
+
+| Referensi | Sumber data | Jenis kurs |
+|---|---|---|
+| Kurs Transaksi BI | Halaman kurs transaksi bi.go.id (JPY dikutip per 100) | jual / tengah / beli |
+| BCA e-Rate, TT Counter, Bank Notes | Halaman kurs bca.co.id | jual / tengah / beli |
+| Mandiri Special Rate, TT Counter, Bank Notes | Halaman kurs bankmandiri.co.id | jual / tengah / beli |
+| Kurs Pajak (KMK Kemenkeu) | fiskal.kemenkeu.go.id, berlaku mingguan Rabu–Selasa | tunggal |
+| ECB | API [Frankfurter](https://frankfurter.dev) | tengah |
+| Pasar global | API [ExchangeRate-API](https://www.exchangerate-api.com) | tengah |
+
+Semua sumber dinormalisasi menjadi "1 unit = n IDR", lalu dihitung kurs silang ke mata uang dasar.
+Jual = harga bank saat Anda membeli valas (paling dekat dengan biaya langganan luar negeri);
+tengah = rata-rata jual & beli. Halaman bank/BI/Kemenkeu tidak punya API publik, jadi dibaca dari
+HTML (`server/src/services/rate-sources.ts`); bila tata letaknya berubah atau situs menolak,
+sistem beralih ke ECB lalu ExchangeRate-API, mencatat alasannya (`fallbackReason`, tampil sebagai
+peringatan di Pengaturan), dan mencoba sumber pilihan lagi setelah 1 jam. Mata uang yang tidak ada
+di sumber pilihan (mis. MYR di BCA Bank Notes) dilengkapi dari ECB (`filled`).
+
+Kurs diambil ulang bila sudah lebih dari 12 jam, mata uang dasar berganti, atau sumber/jenis kurs
+diganti, setiap kali siklus pengingat berjalan (scheduler 15 menit / Vercel Cron harian + saat
+aplikasi dibuka). Bila semua sumber gagal, kurs terakhir tetap dipakai. Mengisi kurs sendiri otomatis
+beralih ke mode **manual** (tidak ditimpa).
 
 ## 4. Mesin Pengingat
 
@@ -260,7 +276,7 @@ Semua endpoint ada di bawah `/api`, memakai JSON. Nominal dalam **sen** (integer
 | GET | `/reminders/status` | Kanal aktif, waktu jalan terakhir |
 | POST | `/reminders/run` | Jalankan pengecekan sekarang (abaikan jam pengingat) |
 | POST | `/reminders/test` | Kirim pesan uji ke semua kanal |
-| GET / PUT | `/settings` | Pengaturan (termasuk `exchangeRatesAuto`; menyimpan `exchangeRates` = mode manual) |
+| GET / PUT | `/settings` | Pengaturan (termasuk `exchangeRatesAuto`, `exchangeRateSource`, `exchangeRateSide`; menyimpan `exchangeRates` = mode manual) |
 | POST | `/settings/exchange-rates/refresh` | Ambil kurs terbaru sekarang; 502 bila semua sumber gagal |
 | GET | `/backup/export` | Backup JSON lengkap |
 | POST | `/backup/import` | Restore (menimpa semua data, dalam satu transaksi DB) |

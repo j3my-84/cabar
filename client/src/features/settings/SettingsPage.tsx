@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { BellRing, Download, FileSpreadsheet, LogOut, Pencil, Play, Plus, RefreshCw, Send, Trash2, Upload } from 'lucide-react';
+import { BellRing, Download, FileSpreadsheet, LogOut, Pencil, Play, Plus, RefreshCw, Send, Trash2, TriangleAlert, Upload } from 'lucide-react';
 import { Modal, ModalBody, ModalFooter } from '../../components/Modal.tsx';
 import {
   Badge,
@@ -25,6 +25,8 @@ import { TelegramSetup } from './TelegramSetup.tsx';
 import { logout } from '../../components/AuthGate.tsx';
 import { CURRENCIES, parseRateInput } from '../../../../shared/money.ts';
 import { formatDate } from '../../../../shared/format.ts';
+import { RATE_SIDES, RATE_SIDE_LABEL, RATE_SOURCES, rateSourceLabel, rateSourceMeta } from '../../../../shared/rates.ts';
+import type { RateSide, RateSourceId } from '../../../../shared/rates.ts';
 import type { CategoryInput, SettingsInput } from '../../../../shared/schemas.ts';
 import type { Category, CategoryType, ReminderRunResult, Settings } from '../../../../shared/types.ts';
 
@@ -68,7 +70,7 @@ export function SettingsPage() {
         </div>
         {/* key: isi ulang kolom saat kurs/mata uang dasar berubah dari server */}
         <ExchangeRates
-          key={`${settings.baseCurrency}|${settings.exchangeRatesAuto}|${JSON.stringify(settings.exchangeRates)}`}
+          key={`${settings.baseCurrency}|${settings.exchangeRatesAuto}|${settings.exchangeRateSource}|${settings.exchangeRateSide}|${JSON.stringify(settings.exchangeRates)}`}
           settings={settings}
         />
         <BackupSettings />
@@ -175,13 +177,83 @@ function RatesStatus({ settings }: { settings: Settings }) {
   }
   return (
     <>
-      Kurs tengah per {formatDate(info.date, 'long')} dari{' '}
+      Kurs per {formatDate(info.date, 'long')} dari{' '}
       <a href={info.sourceUrl} target="_blank" rel="noreferrer" className="underline decoration-dotted underline-offset-2 hover:text-stone-700 dark:hover:text-stone-200">
         {info.source}
       </a>
-      , diambil {new Date(info.fetchedAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}.{' '}
+      {info.detail && ` (${info.detail})`}, diambil {new Date(info.fetchedAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}.
+      {info.filled && ` ${info.filled.currencies.join(', ')} tidak tersedia di sumber ini, dilengkapi dari ${info.filled.source}.`}{' '}
       {auto ? 'Diperbarui otomatis tiap hari.' : 'Mode manual: tidak diperbarui otomatis.'}
     </>
+  );
+}
+
+function FallbackNotice({ settings }: { settings: Settings }) {
+  const info = settings.exchangeRatesInfo;
+  if (!info?.fallbackReason) return null;
+  return (
+    <div role="status" className="mt-3 flex gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-inset ring-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-900">
+      <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+      <p>
+        {rateSourceLabel(info.requested.source, info.requested.side)} belum bisa diambil ({info.fallbackReason}). Sementara memakai{' '}
+        {info.source}; sumber pilihan dicoba lagi otomatis.
+      </p>
+    </div>
+  );
+}
+
+const RATE_GROUPS = [...new Set(RATE_SOURCES.map((s) => s.group))];
+
+function RateSourcePicker({ settings }: { settings: Settings }) {
+  const [source, setSource] = useState<RateSourceId>(settings.exchangeRateSource);
+  const [side, setSide] = useState<RateSide>(settings.exchangeRateSide);
+  const meta = rateSourceMeta(source);
+  const choose = useApiMutation((patch: SettingsInput) => api.put<Settings>('/settings', patch), {
+    success: (s) => {
+      const label = rateSourceLabel(s.exchangeRateSource, s.exchangeRateSide);
+      const info = s.exchangeRatesInfo;
+      if (!s.exchangeRatesAuto) return `Referensi disimpan: ${label}. Klik "Ambil kurs terbaru" untuk mengisi kurs.`;
+      return info?.fallbackReason ? `${label} belum bisa diambil; sementara memakai ${info.source}.` : `Kurs diperbarui dari ${label}.`;
+    },
+  });
+
+  return (
+    <div className="mb-4 space-y-3">
+      <Field label="Referensi kurs" htmlFor="rate-source" hint={meta?.description}>
+        <Select
+          id="rate-source"
+          value={source}
+          disabled={choose.isPending}
+          onChange={(e) => {
+            const next = e.target.value as RateSourceId;
+            setSource(next);
+            choose.mutate({ exchangeRateSource: next });
+          }}
+        >
+          {RATE_GROUPS.map((group) => (
+            <optgroup key={group} label={group}>
+              {RATE_SOURCES.filter((s) => s.group === group).map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </Select>
+      </Field>
+      {meta?.hasSides && (
+        <Field label="Jenis kurs" hint="Jual = harga saat Anda membeli valas">
+          <Segmented
+            value={side}
+            onChange={(next) => {
+              setSide(next);
+              choose.mutate({ exchangeRateSide: next });
+            }}
+            options={RATE_SIDES.map((s) => ({ value: s, label: RATE_SIDE_LABEL[s] }))}
+          />
+        </Field>
+      )}
+    </div>
   );
 }
 
@@ -195,7 +267,13 @@ function ExchangeRates({ settings }: { settings: Settings }) {
   const save = useSaveSettings('Kurs disimpan');
   const setMode = useSaveSettings();
   const refresh = useApiMutation(() => api.post<Settings>('/settings/exchange-rates/refresh'), {
-    success: (s) => `Kurs diperbarui (${s.exchangeRatesInfo ? formatDate(s.exchangeRatesInfo.date, 'long') : 'terbaru'})`,
+    success: (s) => {
+      const info = s.exchangeRatesInfo;
+      if (!info) return 'Kurs diperbarui';
+      return info.fallbackReason
+        ? `${rateSourceLabel(info.requested.source, info.requested.side)} belum bisa diambil; sementara memakai ${info.source}.`
+        : `Kurs diperbarui dari ${info.source} (${formatDate(info.date, 'long')})`;
+    },
   });
 
   const onSubmit = (e: FormEvent) => {
@@ -231,6 +309,7 @@ function ExchangeRates({ settings }: { settings: Settings }) {
         }
       />
       <form onSubmit={onSubmit} className="p-5">
+        <RateSourcePicker settings={settings} />
         <div className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-3">
           {others.map((c) => (
             <Field key={c} label={`1 ${c}`} htmlFor={`rate-${c}`}>
@@ -246,6 +325,7 @@ function ExchangeRates({ settings }: { settings: Settings }) {
             </Field>
           ))}
         </div>
+        <FallbackNotice settings={settings} />
         <p className="mt-3 text-xs text-stone-500 dark:text-stone-400">
           <RatesStatus settings={settings} /> Saat menandai lunas, Anda tetap bisa memasukkan nominal yang benar-benar terpotong.
         </p>

@@ -16,6 +16,7 @@ import { createReminderRunner, runReminderCycle } from '../src/reminders/schedul
 import type { Channel, OutgoingMessage } from '../src/reminders/channels.ts';
 import { setTelegramFetch } from '../src/services/telegram.ts';
 import { setRatesFetch } from '../src/services/exchange-rates.ts';
+import { bcaHtml, biHtml, kemenkeuHtml, mandiriHtml } from './fixtures/rate-pages.ts';
 import { addDays, todayInTimeZone } from '../../shared/dates.ts';
 
 interface Harness {
@@ -78,11 +79,23 @@ async function setup(overrides: Partial<AppConfig> = {}): Promise<Harness> {
 const rp = (n: number) => n * 100;
 
 // ── Penyedia kurs tiruan: test tidak pernah memanggil jaringan sungguhan ──
-const rates = { mode: 'ok' as 'ok' | 'ecb-down' | 'all-down', calls: 0 };
+const rates = { mode: 'ok' as 'ok' | 'ecb-down' | 'all-down', bankDown: false, calls: 0 };
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+const html = (body: string) => new Response(body, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+const PAGES: Array<[host: string, page: () => string]> = [
+  ['bca.co.id', bcaHtml],
+  ['bankmandiri.co.id', mandiriHtml],
+  ['bi.go.id', biHtml],
+  ['kemenkeu.go.id', kemenkeuHtml],
+];
 setRatesFetch(async (input) => {
   rates.calls++;
   const url = String(input);
+  const page = PAGES.find(([host]) => url.includes(host));
+  if (page) {
+    if (rates.bankDown || rates.mode === 'all-down') return new Response('<html>Access Denied</html>', { status: 403 });
+    return html(page[1]());
+  }
   if (url.includes('frankfurter')) {
     if (rates.mode !== 'ok') return new Response('down', { status: 503 });
     // Kurs ECB 1 Des 2026 (basis EUR).
@@ -452,7 +465,9 @@ describe('kurs otomatis', () => {
     const res = await h.call('POST', '/settings/exchange-rates/refresh');
     rates.mode = 'ok';
     assert.equal(res.status, 200);
-    assert.equal(res.body.exchangeRatesInfo.source, 'ExchangeRate-API');
+    assert.equal(res.body.exchangeRatesInfo.sourceId, 'market');
+    assert.match(res.body.exchangeRatesInfo.source, /ExchangeRate-API/);
+    assert.match(res.body.exchangeRatesInfo.fallbackReason, /ECB.*HTTP 503/);
     assert.equal(res.body.exchangeRatesInfo.date, '2026-12-02');
     assert.equal(res.body.exchangeRates.USD, 18_000);
     assert.equal(res.body.exchangeRates.JPY, 120);
@@ -502,6 +517,116 @@ describe('kurs otomatis', () => {
     assert.equal(res.body.exchangeRates.USD, undefined);
     assert.equal(res.body.exchangeRates.IDR, 0.000054464); // 1 IDR = 1/18.360,75 USD (6 angka penting)
     assert.equal(res.body.exchangeRates.EUR, 1.09);
+  });
+});
+
+describe('referensi kurs: BI, BCA, Mandiri, Kemenkeu', () => {
+  let h: Harness;
+  before(async () => {
+    rates.mode = 'ok';
+    rates.bankDown = false;
+    h = await setup();
+  });
+  after(() => {
+    rates.bankDown = false;
+    return h.close();
+  });
+
+  test('default: ECB, jenis kurs jual', async () => {
+    const s = (await h.call('GET', '/settings')).body;
+    assert.equal(s.exchangeRateSource, 'ecb');
+    assert.equal(s.exchangeRateSide, 'sell');
+  });
+
+  test('pilih BCA e-Rate → kurs jual BCA langsung diambil', async () => {
+    const res = await h.call('PUT', '/settings', { exchangeRateSource: 'bca-erate' });
+    assert.equal(res.status, 200);
+    const info = res.body.exchangeRatesInfo;
+    assert.equal(info.sourceId, 'bca-erate');
+    assert.equal(info.source, 'BCA e-Rate · kurs jual');
+    assert.equal(info.detail, 'diperbarui 02 Desember 2026 11.22 WIB');
+    assert.equal(info.fallbackReason, null);
+    assert.equal(res.body.exchangeRates.USD, 18_408);
+    assert.equal(res.body.exchangeRates.JPY, 114.6);
+  });
+
+  test('ganti jenis kurs ke tengah → rata-rata jual & beli', async () => {
+    const res = await h.call('PUT', '/settings', { exchangeRateSide: 'mid' });
+    assert.equal(res.body.exchangeRatesInfo.source, 'BCA e-Rate · kurs tengah');
+    assert.equal(res.body.exchangeRates.USD, 18_398);
+  });
+
+  test('BCA Bank Notes tanpa MYR → dilengkapi dari ECB', async () => {
+    const res = await h.call('PUT', '/settings', { exchangeRateSource: 'bca-notes', exchangeRateSide: 'sell' });
+    assert.equal(res.body.exchangeRates.USD, 18_445);
+    assert.deepEqual(res.body.exchangeRatesInfo.filled, { currencies: ['MYR'], source: 'ECB (kurs tengah internasional)' });
+    assert.equal(res.body.exchangeRates.MYR, 4_442.44);
+  });
+
+  test('Mandiri TT Counter, Bank Indonesia (JPY per 100), Kemenkeu', async () => {
+    const mandiri = await h.call('PUT', '/settings', { exchangeRateSource: 'mandiri-tt', exchangeRateSide: 'buy' });
+    assert.equal(mandiri.body.exchangeRates.USD, 18_170);
+    assert.equal(mandiri.body.exchangeRatesInfo.detail, 'diperbarui 02/12/26 - 11:16 WIB');
+
+    const bi = await h.call('PUT', '/settings', { exchangeRateSource: 'bi', exchangeRateSide: 'mid' });
+    assert.equal(bi.body.exchangeRates.USD, 18_392);
+    assert.equal(bi.body.exchangeRates.JPY, 115.12);
+    assert.equal(bi.body.exchangeRatesInfo.source, 'Kurs Transaksi BI · kurs tengah');
+
+    const pajak = await h.call('PUT', '/settings', { exchangeRateSource: 'kemenkeu' });
+    assert.equal(pajak.body.exchangeRates.USD, 18_299);
+    assert.equal(pajak.body.exchangeRates.JPY, 114.91);
+    assert.equal(pajak.body.exchangeRatesInfo.source, 'Kurs Pajak (KMK Kemenkeu)');
+    assert.match(pajak.body.exchangeRatesInfo.detail, /^berlaku 02 Desember 2026 – 08 Desember 2026/);
+  });
+
+  test('sumber tanpa jual/beli: ganti jenis kurs tidak memicu pengambilan ulang', async () => {
+    const before = rates.calls;
+    await h.call('PUT', '/settings', { exchangeRateSide: 'buy' });
+    assert.equal(rates.calls, before);
+  });
+
+  test('situs bank menolak → cadangan ECB, dicoba lagi setelah 1 jam', async () => {
+    rates.bankDown = true;
+    const res = await h.call('PUT', '/settings', { exchangeRateSource: 'bca-erate', exchangeRateSide: 'sell' });
+    const info = res.body.exchangeRatesInfo;
+    assert.equal(info.sourceId, 'ecb');
+    assert.deepEqual(info.requested, { source: 'bca-erate', side: 'sell' });
+    assert.match(info.fallbackReason, /BCA e-Rate: HTTP 403/);
+    assert.equal(res.body.exchangeRates.USD, 18_360.75);
+
+    // Masih dalam 1 jam → tidak diambil ulang.
+    const before = rates.calls;
+    await h.call('POST', '/reminders/run');
+    assert.equal(rates.calls, before);
+
+    // Lewat 1 jam dan situs bank pulih → kembali ke BCA.
+    rates.bankDown = false;
+    const old = new Date(Date.now() - 61 * 60_000).toISOString();
+    await h.db.execute(`UPDATE settings SET value = ? WHERE key = 'exchangeRatesInfo'`, [JSON.stringify({ ...info, fetchedAt: old })]);
+    await h.call('POST', '/reminders/run');
+    const after = (await h.call('GET', '/settings')).body;
+    assert.equal(after.exchangeRatesInfo.sourceId, 'bca-erate');
+    assert.equal(after.exchangeRatesInfo.fallbackReason, null);
+    assert.equal(after.exchangeRates.USD, 18_408);
+  });
+
+  test('mode manual: ganti sumber tidak mengambil kurs, tombol refresh memakai sumber pilihan', async () => {
+    await h.call('PUT', '/settings', { exchangeRatesAuto: false });
+    const before = rates.calls;
+    const res = await h.call('PUT', '/settings', { exchangeRateSource: 'mandiri-special' });
+    assert.equal(rates.calls, before);
+    assert.equal(res.body.exchangeRatesInfo.sourceId, 'bca-erate');
+
+    const refreshed = await h.call('POST', '/settings/exchange-rates/refresh');
+    assert.equal(refreshed.body.exchangeRatesInfo.sourceId, 'mandiri-special');
+    assert.equal(refreshed.body.exchangeRates.USD, 18_400);
+    assert.equal(refreshed.body.exchangeRatesAuto, false);
+  });
+
+  test('sumber tidak dikenal ditolak', async () => {
+    const res = await h.call('PUT', '/settings', { exchangeRateSource: 'bank-antah-berantah' });
+    assert.equal(res.status, 400);
   });
 });
 

@@ -36,6 +36,7 @@
 | **F6 Pengaturan & backup** | Kurs, zona waktu, jam pengingat, backup/restore JSON, export CSV | API `/settings`, `/backup/*` | Restore dari hasil export menghasilkan data identik | ✅ |
 | **F7 QA & dokumentasi** | Unit test (tanggal, engine), integration test API, dokumen | `server/test/*`, `docs/*` | `npm test` dan `npm run typecheck` lolos | ✅ |
 | **F8 Kurs otomatis** | Kurs harian dari ECB (Frankfurter) + cadangan ExchangeRate-API, mode otomatis/manual, tombol "Perbarui sekarang" | `services/exchange-rates.ts`, `POST /settings/exchange-rates/refresh` | Kurs silang benar untuk mata uang dasar apa pun; sumber gagal → kurs lama tetap dipakai | ✅ |
+| **F9 Pilihan referensi kurs** | Kurs Transaksi BI, BCA (e-Rate/TT Counter/Bank Notes), Mandiri (Special Rate/TT Counter/Bank Notes), Kurs Pajak Kemenkeu, ECB, pasar global; jenis kurs jual/tengah/beli | `shared/rates.ts`, `services/rate-sources.ts` | Sumber pilihan gagal → cadangan ECB lalu dicoba lagi tiap jam; mata uang yang tidak ada dilengkapi dari ECB | ✅ |
 
 ## 4. Roadmap Setelah MVP
 
@@ -59,7 +60,7 @@
 | Tanggal akhir bulan (29/30/31) | Jatuh tempo bergeser permanen | `anchor_day` menyimpan tanggal asli |
 | Data hilang (disk rusak) | Fatal | Backup JSON satu klik; file SQLite tunggal mudah disalin |
 | Diakses orang lain di jaringan | Kebocoran data | Default bind `127.0.0.1`; Basic Auth opsional bila dibuka ke LAN |
-| Kurs usang / API kurs mati | Estimasi biaya kurang tepat | Kurs otomatis diperbarui tiap ≤ 12 jam dengan dua sumber; bila semua gagal, kurs terakhir tetap dipakai. Nominal aktual tetap bisa diubah saat "Tandai Lunas" |
+| Kurs usang / API kurs mati | Estimasi biaya kurang tepat | Kurs otomatis diperbarui tiap ≤ 12 jam; bila sumber pilihan (mis. situs bank berubah/menolak) gagal, beralih ke ECB lalu ExchangeRate-API dan ditandai di UI; bila semua gagal, kurs terakhir tetap dipakai. Nominal aktual tetap bisa diubah saat "Tandai Lunas" |
 
 ## 6. Definition of Done
 

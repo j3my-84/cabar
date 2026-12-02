@@ -2,6 +2,7 @@ import type { DB } from '../db/database.ts';
 import { all, one, run } from '../db/database.ts';
 import type { ExchangeRatesInfo, Settings } from '../../../shared/types.ts';
 import { DEFAULT_RATES_TO_IDR } from '../../../shared/money.ts';
+import { DEFAULT_RATE_SIDE, DEFAULT_RATE_SOURCE, isRateSide, isRateSourceId } from '../../../shared/rates.ts';
 import { todayInTimeZone } from '../../../shared/dates.ts';
 import type { SettingsInput } from '../../../shared/schemas.ts';
 
@@ -14,6 +15,8 @@ export function defaultSettings(timezone = 'Asia/Jakarta'): Settings {
     defaultRemindDays: [7, 3, 1],
     exchangeRates: rates,
     exchangeRatesAuto: true,
+    exchangeRateSource: DEFAULT_RATE_SOURCE,
+    exchangeRateSide: DEFAULT_RATE_SIDE,
     exchangeRatesInfo: null,
   };
 }
@@ -26,12 +29,24 @@ const WRITABLE_KEYS = [
   'defaultRemindDays',
   'exchangeRates',
   'exchangeRatesAuto',
+  'exchangeRateSource',
+  'exchangeRateSide',
 ] as const satisfies ReadonlyArray<keyof SettingsInput>;
 const KEYS = [...WRITABLE_KEYS, 'exchangeRatesInfo'] as const;
 
+/** Info lama (sebelum ada pilihan sumber) dianggap tidak ada → kurs diambil ulang. */
 function isRatesInfo(value: unknown): value is ExchangeRatesInfo {
   const v = value as ExchangeRatesInfo | null;
-  return !!v && typeof v === 'object' && typeof v.fetchedAt === 'string' && typeof v.source === 'string' && typeof v.base === 'string';
+  return (
+    !!v &&
+    typeof v === 'object' &&
+    typeof v.fetchedAt === 'string' &&
+    typeof v.source === 'string' &&
+    typeof v.base === 'string' &&
+    isRateSourceId(v.sourceId) &&
+    isRateSourceId(v.requested?.source) &&
+    isRateSide(v.requested?.side)
+  );
 }
 
 export async function getSettings(db: DB): Promise<Settings> {
@@ -61,6 +76,8 @@ export async function getSettings(db: DB): Promise<Settings> {
         ? (stored.exchangeRates as Record<string, number>)
         : defaults.exchangeRates,
     exchangeRatesAuto: typeof stored.exchangeRatesAuto === 'boolean' ? stored.exchangeRatesAuto : defaults.exchangeRatesAuto,
+    exchangeRateSource: isRateSourceId(stored.exchangeRateSource) ? stored.exchangeRateSource : defaults.exchangeRateSource,
+    exchangeRateSide: isRateSide(stored.exchangeRateSide) ? stored.exchangeRateSide : defaults.exchangeRateSide,
     exchangeRatesInfo: isRatesInfo(stored.exchangeRatesInfo) ? stored.exchangeRatesInfo : null,
   };
 }

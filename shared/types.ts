@@ -1,5 +1,6 @@
 /** Tipe DTO yang dipertukarkan antara API dan client. Nominal dalam sen, tanggal 'YYYY-MM-DD'. */
 import type { IntervalUnit } from './dates.ts';
+import type { RateSide, RateSourceId } from './rates.ts';
 
 export type AccountType = 'cash' | 'bank' | 'ewallet' | 'credit_card' | 'other';
 export type CategoryType = 'income' | 'expense';
@@ -116,15 +117,25 @@ export interface NotificationList {
 
 /** Asal kurs yang sedang dipakai (null = kurs bawaan atau diisi manual). */
 export interface ExchangeRatesInfo {
-  /** Nama sumber, mis. "Kurs referensi ECB (via Frankfurter)". */
+  /** Sumber yang benar-benar dipakai (bisa berbeda dari pilihan bila sumber pilihan gagal). */
+  sourceId: RateSourceId;
+  /** Label sumber, mis. "BCA e-Rate · kurs jual". */
   source: string;
   sourceUrl: string;
   /** Tanggal kurs menurut sumber (YYYY-MM-DD). */
   date: string;
+  /** Keterangan waktu dari sumber, mis. "diperbarui 02 Des 2026 11.22 WIB" atau "berlaku 2–8 Des 2026". */
+  detail: string | null;
   /** Waktu kurs diambil (ISO). */
   fetchedAt: string;
   /** Mata uang dasar saat kurs diambil; bila berbeda dengan sekarang, kurs diambil ulang. */
   base: string;
+  /** Pilihan di pengaturan saat kurs diambil; bila pilihan berubah, kurs diambil ulang. */
+  requested: { source: RateSourceId; side: RateSide };
+  /** Alasan sumber pilihan tidak dipakai (null = sumber pilihan berhasil). */
+  fallbackReason: string | null;
+  /** Mata uang yang tidak tersedia di sumber pilihan lalu dilengkapi dari sumber cadangan. */
+  filled: { currencies: string[]; source: string } | null;
 }
 
 export interface Settings {
@@ -136,6 +147,10 @@ export interface Settings {
   exchangeRates: Record<string, number>;
   /** true = kurs diperbarui otomatis tiap hari dari sumber publik. */
   exchangeRatesAuto: boolean;
+  /** Referensi kurs pilihan pengguna (BI, BCA, Mandiri, Kemenkeu, ECB, …). */
+  exchangeRateSource: RateSourceId;
+  /** Jenis kurs untuk sumber yang punya jual/beli. */
+  exchangeRateSide: RateSide;
   exchangeRatesInfo: ExchangeRatesInfo | null;
 }
 
