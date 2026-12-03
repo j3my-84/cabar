@@ -127,9 +127,11 @@ CaBar/
 │       ├── main.tsx          Router, React Query, lazy-load halaman
 │       ├── index.css         Tailwind + token warna grafik (terang/gelap)
 │       ├── lib/              api.ts, queries.ts, toast.tsx, useBrowserNotifications.ts
-│       ├── components/       ui.tsx, Modal, MoneyInput, Layout, NotificationBell, QuickAdd
+│       ├── components/       ui.tsx, Modal, MoneyInput, Layout, NotificationBell, QuickAdd,
+│       │                     RateReferencePicker (pilihan referensi kurs)
 │       └── features/
-│           ├── dashboard/      DashboardPage (stat, jatuh tempo, kategori, arus kas)
+│           ├── dashboard/      DashboardPage (stat, kurs hari ini, jatuh tempo, kategori, arus kas),
+│           │                   ExchangeRatesCard
 │           ├── transactions/   TransactionsPage, TransactionForm, TransactionRow
 │           ├── subscriptions/  SubscriptionsPage, SubscriptionCard, SubscriptionForm,
 │           │                   PayDialog, PaymentHistory, RenewalCalendar, status.ts

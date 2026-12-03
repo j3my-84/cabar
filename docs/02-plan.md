@@ -37,6 +37,7 @@
 | **F7 QA & dokumentasi** | Unit test (tanggal, engine), integration test API, dokumen | `server/test/*`, `docs/*` | `npm test` dan `npm run typecheck` lolos | ✅ |
 | **F8 Kurs otomatis** | Kurs harian dari ECB (Frankfurter) + cadangan ExchangeRate-API, mode otomatis/manual, tombol "Perbarui sekarang" | `services/exchange-rates.ts`, `POST /settings/exchange-rates/refresh` | Kurs silang benar untuk mata uang dasar apa pun; sumber gagal → kurs lama tetap dipakai | ✅ |
 | **F9 Pilihan referensi kurs** | Kurs Transaksi BI, BCA (e-Rate/TT Counter/Bank Notes), Mandiri (Special Rate/TT Counter/Bank Notes), Kurs Pajak Kemenkeu, ECB, pasar global; jenis kurs jual/tengah/beli | `shared/rates.ts`, `services/rate-sources.ts` | Sumber pilihan gagal → cadangan ECB lalu dicoba lagi tiap jam; mata uang yang tidak ada dilengkapi dari ECB | ✅ |
+| **F10 Kartu kurs dashboard** | Kurs USD, EUR, SGD, JPY dari referensi pilihan (sama dengan Pengaturan), tanpa mengubah kurs konversi; tombol "Pakai untuk konversi" | `GET /exchange-rates`, `ExchangeRatesCard.tsx` | Cache ≤ 30 menit per referensi; sumber gagal → data terakhir ditandai | ✅ |
 
 ## 4. Roadmap Setelah MVP
 

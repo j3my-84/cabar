@@ -108,6 +108,25 @@ export const DEFAULT_RATE_SOURCE: RateSourceId = 'ecb';
 /** Jual: yang Anda bayar saat membeli valas (mis. membayar langganan luar negeri). */
 export const DEFAULT_RATE_SIDE: RateSide = 'sell';
 
+/** Mata uang yang ditampilkan di kartu kurs dashboard. */
+export const DASHBOARD_CURRENCIES = ['USD', 'EUR', 'SGD', 'JPY'] as const;
+
+export const CURRENCY_NAMES: Record<string, string> = {
+  IDR: 'Rupiah',
+  USD: 'Dolar Amerika',
+  EUR: 'Euro',
+  SGD: 'Dolar Singapura',
+  MYR: 'Ringgit Malaysia',
+  JPY: 'Yen Jepang',
+  GBP: 'Pound Inggris',
+  AUD: 'Dolar Australia',
+};
+
+/** Dua pilihan referensi sama? Jenis kurs hanya berarti untuk sumber yang punya jual/beli. */
+export function sameRateRequest(a: { source: string; side: RateSide }, b: { source: string; side: RateSide }): boolean {
+  return a.source === b.source && (!rateSourceMeta(a.source)?.hasSides || a.side === b.side);
+}
+
 export function rateSourceMeta(id: string): RateSourceMeta | undefined {
   return RATE_SOURCES.find((s) => s.id === id);
 }

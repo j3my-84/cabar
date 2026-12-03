@@ -630,6 +630,86 @@ describe('referensi kurs: BI, BCA, Mandiri, Kemenkeu', () => {
   });
 });
 
+describe('kartu kurs dashboard (GET /exchange-rates)', () => {
+  let h: Harness;
+  before(async () => {
+    rates.mode = 'ok';
+    rates.bankDown = false;
+    h = await setup();
+  });
+  after(() => {
+    rates.mode = 'ok';
+    rates.bankDown = false;
+    return h.close();
+  });
+
+  test('tanpa parameter → referensi dari pengaturan (ECB)', async () => {
+    const res = await h.call('GET', '/exchange-rates');
+    assert.equal(res.status, 200);
+    assert.equal(res.body.base, 'IDR');
+    assert.equal(res.body.info.sourceId, 'ecb');
+    assert.equal(res.body.rates.USD, 18_360.75);
+    assert.equal(res.body.stale, false);
+  });
+
+  test('referensi lain ditampilkan tanpa mengubah kurs konversi', async () => {
+    const res = await h.call('GET', '/exchange-rates?source=bca-erate&side=sell');
+    assert.equal(res.body.info.source, 'BCA e-Rate · kurs jual');
+    assert.equal(res.body.rates.USD, 18_408);
+    assert.equal(res.body.rates.JPY, 114.6);
+
+    const s = (await h.call('GET', '/settings')).body;
+    assert.equal(s.exchangeRateSource, 'ecb');
+    assert.equal(s.exchangeRatesInfo, null);
+  });
+
+  test('hasil di-cache; refresh=1 mengambil ulang dari sumber', async () => {
+    const before = rates.calls;
+    await h.call('GET', '/exchange-rates?source=bca-erate&side=sell');
+    assert.equal(rates.calls, before, 'masih dalam 30 menit → dari cache');
+
+    await h.call('GET', '/exchange-rates?source=bca-erate&side=sell&refresh=1');
+    assert.equal(rates.calls, before + 1);
+  });
+
+  test('sumber gagal tapi ada cache → data terakhir dengan stale=true', async () => {
+    rates.bankDown = true;
+    const res = await h.call('GET', '/exchange-rates?source=bca-erate&side=sell&refresh=1');
+    rates.bankDown = false;
+    assert.equal(res.status, 200);
+    assert.equal(res.body.stale, true);
+    assert.equal(res.body.rates.USD, 18_408);
+  });
+
+  test('sumber gagal tanpa cache → cadangan ECB; semua gagal → 502', async () => {
+    rates.bankDown = true;
+    const fb = await h.call('GET', '/exchange-rates?source=mandiri-tt&side=sell');
+    rates.bankDown = false;
+    assert.equal(fb.body.info.sourceId, 'ecb');
+    assert.match(fb.body.info.fallbackReason, /Mandiri TT Counter: HTTP 403/);
+
+    rates.mode = 'all-down';
+    const down = await h.call('GET', '/exchange-rates?source=kemenkeu&side=mid');
+    rates.mode = 'ok';
+    assert.equal(down.status, 502);
+    assert.match(down.body.error, /Gagal mengambil kurs/);
+  });
+
+  test('referensi sama dengan kurs konversi yang masih segar → angka konversi dipakai', async () => {
+    const s = (await h.call('PUT', '/settings', { exchangeRateSource: 'bi', exchangeRateSide: 'mid' })).body;
+    const before = rates.calls;
+    const res = await h.call('GET', '/exchange-rates?source=bi&side=mid');
+    assert.equal(rates.calls, before);
+    assert.deepEqual(res.body.rates, s.exchangeRates);
+    assert.equal(res.body.info.fetchedAt, s.exchangeRatesInfo.fetchedAt);
+  });
+
+  test('parameter tidak valid ditolak', async () => {
+    assert.equal((await h.call('GET', '/exchange-rates?source=bank-x')).status, 400);
+    assert.equal((await h.call('GET', '/exchange-rates?side=murah')).status, 400);
+  });
+});
+
 function fakeChannel(h: Harness): Channel {
   return { name: 'fake', send: async (m) => void h.sent.push(m) };
 }

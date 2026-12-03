@@ -197,6 +197,13 @@ diganti, setiap kali siklus pengingat berjalan (scheduler 15 menit / Vercel Cron
 aplikasi dibuka). Bila semua sumber gagal, kurs terakhir tetap dipakai. Mengisi kurs sendiri otomatis
 beralih ke mode **manual** (tidak ditimpa).
 
+**Kartu kurs dashboard** menampilkan USD, EUR, SGD, dan JPY dari referensi yang dipilih di kartu itu
+(default = referensi Pengaturan, pilihan diingat per browser). Pilihan ini hanya untuk tampilan; kurs
+konversi langganan baru berubah lewat tombol "Pakai untuk konversi". Server men-cache tiap referensi
+≤ 30 menit (`internal:rateQuote:*`, tidak ikut backup); bila referensinya sama dengan kurs konversi yang
+masih segar, angka konversi itu yang dipakai. Bila sumber gagal, data asli terakhir (≤ 3 hari)
+ditampilkan dengan tanda `stale`, bukan diganti angka cadangan.
+
 ## 4. Mesin Pengingat
 
 ### 4.1 Algoritma (per item aktif, per siklus scheduler)
@@ -278,6 +285,7 @@ Semua endpoint ada di bawah `/api`, memakai JSON. Nominal dalam **sen** (integer
 | POST | `/reminders/test` | Kirim pesan uji ke semua kanal |
 | GET / PUT | `/settings` | Pengaturan (termasuk `exchangeRatesAuto`, `exchangeRateSource`, `exchangeRateSide`; menyimpan `exchangeRates` = mode manual) |
 | POST | `/settings/exchange-rates/refresh` | Ambil kurs terbaru sekarang; 502 bila semua sumber gagal |
+| GET | `/exchange-rates?source=&side=&refresh=1` | Kurs satu referensi untuk kartu dashboard (`{ base, rates, info, stale }`); tidak mengubah kurs konversi |
 | GET | `/backup/export` | Backup JSON lengkap |
 | POST | `/backup/import` | Restore (menimpa semua data, dalam satu transaksi DB) |
 

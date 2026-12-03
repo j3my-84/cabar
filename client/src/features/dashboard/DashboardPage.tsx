@@ -18,6 +18,7 @@ import { useDashboard, useToday } from '../../lib/queries.ts';
 import { PayDialog } from '../subscriptions/PayDialog.tsx';
 import { STATUS_TONE, statusLabel } from '../subscriptions/status.ts';
 import { TransactionRow } from '../transactions/TransactionRow.tsx';
+import { ExchangeRatesCard } from './ExchangeRatesCard.tsx';
 import { shiftMonth } from '../../../../shared/dates.ts';
 import { formatCycle, formatMoney, formatMonth } from '../../../../shared/format.ts';
 import type { DashboardData, Subscription } from '../../../../shared/types.ts';
@@ -93,6 +94,8 @@ export function DashboardPage() {
           </ul>
         </div>
       )}
+
+      <ExchangeRatesCard className="mt-4" />
 
       <div className="mt-6 grid gap-4 lg:grid-cols-5">
         <Card className="lg:col-span-3">

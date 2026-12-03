@@ -25,8 +25,9 @@ import { TelegramSetup } from './TelegramSetup.tsx';
 import { logout } from '../../components/AuthGate.tsx';
 import { CURRENCIES, parseRateInput } from '../../../../shared/money.ts';
 import { formatDate } from '../../../../shared/format.ts';
-import { RATE_SIDES, RATE_SIDE_LABEL, RATE_SOURCES, rateSourceLabel, rateSourceMeta } from '../../../../shared/rates.ts';
+import { rateSourceLabel } from '../../../../shared/rates.ts';
 import type { RateSide, RateSourceId } from '../../../../shared/rates.ts';
+import { RateReferencePicker } from '../../components/RateReferencePicker.tsx';
 import type { CategoryInput, SettingsInput } from '../../../../shared/schemas.ts';
 import type { Category, CategoryType, ReminderRunResult, Settings } from '../../../../shared/types.ts';
 
@@ -202,12 +203,9 @@ function FallbackNotice({ settings }: { settings: Settings }) {
   );
 }
 
-const RATE_GROUPS = [...new Set(RATE_SOURCES.map((s) => s.group))];
-
 function RateSourcePicker({ settings }: { settings: Settings }) {
   const [source, setSource] = useState<RateSourceId>(settings.exchangeRateSource);
   const [side, setSide] = useState<RateSide>(settings.exchangeRateSide);
-  const meta = rateSourceMeta(source);
   const choose = useApiMutation((patch: SettingsInput) => api.put<Settings>('/settings', patch), {
     success: (s) => {
       const label = rateSourceLabel(s.exchangeRateSource, s.exchangeRateSide);
@@ -218,42 +216,20 @@ function RateSourcePicker({ settings }: { settings: Settings }) {
   });
 
   return (
-    <div className="mb-4 space-y-3">
-      <Field label="Referensi kurs" htmlFor="rate-source" hint={meta?.description}>
-        <Select
-          id="rate-source"
-          value={source}
-          disabled={choose.isPending}
-          onChange={(e) => {
-            const next = e.target.value as RateSourceId;
-            setSource(next);
-            choose.mutate({ exchangeRateSource: next });
-          }}
-        >
-          {RATE_GROUPS.map((group) => (
-            <optgroup key={group} label={group}>
-              {RATE_SOURCES.filter((s) => s.group === group).map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.label}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </Select>
-      </Field>
-      {meta?.hasSides && (
-        <Field label="Jenis kurs" hint="Jual = harga saat Anda membeli valas">
-          <Segmented
-            value={side}
-            onChange={(next) => {
-              setSide(next);
-              choose.mutate({ exchangeRateSide: next });
-            }}
-            options={RATE_SIDES.map((s) => ({ value: s, label: RATE_SIDE_LABEL[s] }))}
-          />
-        </Field>
-      )}
-    </div>
+    <RateReferencePicker
+      className="mb-4"
+      source={source}
+      side={side}
+      disabled={choose.isPending}
+      onSourceChange={(next) => {
+        setSource(next);
+        choose.mutate({ exchangeRateSource: next });
+      }}
+      onSideChange={(next) => {
+        setSide(next);
+        choose.mutate({ exchangeRateSide: next });
+      }}
+    />
   );
 }
 

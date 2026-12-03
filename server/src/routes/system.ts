@@ -6,7 +6,14 @@ import type { DB } from '../db/database.ts';
 import type { AppConfig } from '../config.ts';
 import { HttpError, optionalInt, optionalString, parseId, validate } from '../http.ts';
 import { getSettings, makeCtx, updateSettings } from '../services/settings.ts';
-import { refreshExchangeRates, refreshExchangeRatesIfStale } from '../services/exchange-rates.ts';
+import { getRateQuote, refreshExchangeRates, refreshExchangeRatesIfStale } from '../services/exchange-rates.ts';
+import { RATE_SIDES, RATE_SOURCE_IDS } from '../../../shared/rates.ts';
+
+const rateQuoteQuery = z.object({
+  source: z.enum(RATE_SOURCE_IDS, { message: 'Sumber kurs tidak dikenal' }).optional(),
+  side: z.enum(RATE_SIDES, { message: 'Jenis kurs harus sell, mid, atau buy' }).optional(),
+  refresh: z.enum(['0', '1']).optional(),
+});
 import { getDashboard } from '../services/dashboard.ts';
 import { listNotifications, markAllRead, markRead } from '../services/notifications.ts';
 import { exportBackup, importBackup } from '../services/backup.ts';
@@ -119,6 +126,17 @@ export function systemRoutes(db: DB, runner: ReminderRunner, config: AppConfig):
     // Mode otomatis baru dinyalakan atau mata uang dasar berganti → ambil kurs yang sesuai sekarang.
     await refreshExchangeRatesIfStale(db, new Date(), (msg) => console.log(`[kurs] ${msg}`));
     res.json(await getSettings(db));
+  });
+  /** Kurs satu referensi untuk kartu dashboard (tidak mengubah kurs konversi). */
+  r.get('/exchange-rates', async (req, res) => {
+    const q = validate(rateQuoteQuery, req.query);
+    const settings = await getSettings(db);
+    const requested = { source: q.source ?? settings.exchangeRateSource, side: q.side ?? settings.exchangeRateSide };
+    try {
+      res.json(await getRateQuote(db, requested, { force: q.refresh === '1' }));
+    } catch (err) {
+      throw new HttpError(502, `Gagal mengambil kurs. ${(err as Error).message}`);
+    }
   });
   r.post('/settings/exchange-rates/refresh', async (_req, res) => {
     try {

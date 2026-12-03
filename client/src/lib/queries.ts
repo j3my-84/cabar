@@ -8,6 +8,7 @@ import type {
   Category,
   DashboardData,
   NotificationList,
+  RateQuote,
   ReminderStatus,
   SessionInfo,
   Settings,
@@ -48,6 +49,19 @@ export const useDashboard = (month: string) =>
     queryKey: ['dashboard', month],
     queryFn: () => api.get<DashboardData>(`/dashboard${qs({ month })}`),
     placeholderData: keepPreviousData,
+  });
+
+export const rateQuoteKey = (source: string, side: string) => ['rate-quote', source, side] as const;
+
+/** Kurs satu referensi untuk kartu dashboard (server men-cache ≤ 30 menit). */
+export const useRateQuote = (source: string | undefined, side: string | undefined) =>
+  useQuery({
+    queryKey: rateQuoteKey(source ?? '', side ?? ''),
+    queryFn: () => api.get<RateQuote>(`/exchange-rates${qs({ source, side })}`),
+    enabled: !!source && !!side,
+    staleTime: 10 * 60_000,
+    placeholderData: keepPreviousData,
+    retry: 1,
   });
 
 export const useNotifications = () =>

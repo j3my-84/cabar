@@ -138,6 +138,16 @@ export interface ExchangeRatesInfo {
   filled: { currencies: string[]; source: string } | null;
 }
 
+/** Kurs dari satu referensi untuk ditampilkan (kartu kurs dashboard). */
+export interface RateQuote {
+  base: string;
+  /** 1 unit mata uang = n unit `base`. */
+  rates: Record<string, number>;
+  info: ExchangeRatesInfo;
+  /** true = sumber sedang tidak bisa dihubungi; yang tampil adalah data terakhir. */
+  stale: boolean;
+}
+
 export interface Settings {
   baseCurrency: string;
   timezone: string;

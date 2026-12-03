@@ -6,10 +6,10 @@
  */
 import type { DB } from '../db/database.ts';
 import { CURRENCIES, roundRate } from '../../../shared/money.ts';
-import { rateSourceLabel, rateSourceMeta } from '../../../shared/rates.ts';
+import { rateSourceLabel, rateSourceMeta, sameRateRequest } from '../../../shared/rates.ts';
 import type { RateSide, RateSourceId } from '../../../shared/rates.ts';
-import type { ExchangeRatesInfo, Settings } from '../../../shared/types.ts';
-import { getSettings, saveFetchedRates } from './settings.ts';
+import type { ExchangeRatesInfo, RateQuote, Settings } from '../../../shared/types.ts';
+import { getInternal, getSettings, saveFetchedRates, setInternal } from './settings.ts';
 import { loadSource } from './rate-sources.ts';
 import type { SourceQuote } from './rate-sources.ts';
 
@@ -118,6 +118,65 @@ export function ratesAreStale(settings: Settings, now: Date = new Date()): boole
   if (rateSourceMeta(settings.exchangeRateSource)?.hasSides && info.requested.side !== settings.exchangeRateSide) return true;
   const age = now.getTime() - Date.parse(info.fetchedAt);
   return !(age >= 0 && age < (info.fallbackReason ? RATES_FALLBACK_RETRY_MS : RATES_MAX_AGE_MS));
+}
+
+/** Cache kurs per referensi untuk kartu dashboard: situs bank tidak dibuka di setiap kunjungan. */
+const QUOTE_TTL_MS = 30 * 60_000;
+const QUOTE_FALLBACK_TTL_MS = 10 * 60_000;
+/** Sumber pilihan gagal: data aslinya yang lebih muda dari ini ditampilkan (stale) alih-alih cadangan. */
+const QUOTE_KEEP_GENUINE_MS = 3 * 24 * 3_600_000;
+
+interface CachedQuote {
+  rates: Record<string, number>;
+  info: ExchangeRatesInfo;
+}
+
+/**
+ * Kurs dari referensi mana pun untuk ditampilkan, TANPA mengubah kurs konversi di pengaturan.
+ * Bila referensinya sama dengan kurs konversi otomatis yang masih segar, angka itu yang dipakai
+ * (dashboard = konversi). Selain itu diambil dari cache ≤ 30 menit atau langsung dari sumber.
+ * Bila sumber gagal tetapi ada cache lama, cache itu dikembalikan dengan `stale: true`.
+ */
+export async function getRateQuote(
+  db: DB,
+  requested: RatesRequest,
+  opts: { force?: boolean } = {},
+  now: Date = new Date(),
+): Promise<RateQuote> {
+  const settings = await getSettings(db);
+  const base = settings.baseCurrency;
+  const current = settings.exchangeRatesInfo;
+  if (
+    !opts.force &&
+    settings.exchangeRatesAuto &&
+    current &&
+    sameRateRequest(current.requested, requested) &&
+    !ratesAreStale(settings, now)
+  ) {
+    return { base, rates: settings.exchangeRates, info: current, stale: false };
+  }
+
+  const side = rateSourceMeta(requested.source)?.hasSides ? requested.side : '-';
+  const key = `rateQuote:${requested.source}:${side}:${base}`;
+  const cached = await getInternal<CachedQuote>(db, key);
+  if (cached && !opts.force) {
+    const age = now.getTime() - Date.parse(cached.info.fetchedAt);
+    if (age >= 0 && age < (cached.info.fallbackReason ? QUOTE_FALLBACK_TTL_MS : QUOTE_TTL_MS)) {
+      return { base, ...cached, stale: false };
+    }
+  }
+  // Data asli dari sumber pilihan yang belum terlalu lama lebih berguna daripada angka cadangan.
+  const cachedGenuine =
+    cached && !cached.info.fallbackReason && now.getTime() - Date.parse(cached.info.fetchedAt) < QUOTE_KEEP_GENUINE_MS ? cached : null;
+  try {
+    const fresh = await fetchLatestRates(base, requested, now);
+    if (fresh.info.fallbackReason && cachedGenuine) return { base, ...cachedGenuine, stale: true };
+    await setInternal(db, key, fresh satisfies CachedQuote);
+    return { base, ...fresh, stale: false };
+  } catch (err) {
+    if (cached) return { base, ...cached, stale: true };
+    throw err;
+  }
 }
 
 /**

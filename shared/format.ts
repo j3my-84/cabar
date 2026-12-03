@@ -23,6 +23,13 @@ export function formatMoney(cents: number, currency = 'IDR', opts: { compact?: b
   return value < 0 ? `−${text}` : `+${text}`;
 }
 
+/** Kurs: 2 desimal ("Rp18.408,00"); nilai < 1 memakai 4 angka penting ("US$0,00005446"). */
+export function formatRate(value: number, currency: string): string {
+  const opts: Intl.NumberFormatOptions =
+    value < 1 ? { maximumSignificantDigits: 4 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+  return new Intl.NumberFormat('id-ID', { style: 'currency', currency, ...opts }).format(value);
+}
+
 function toDate(iso: string): Date {
   const { y, m, d } = parseIsoDate(iso);
   return new Date(Date.UTC(y, m - 1, d));
